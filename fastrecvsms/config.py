@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 if sys.version_info >= (3, 11):
@@ -34,26 +35,48 @@ class Config:
         if CONFIG_FILE.exists():
             with open(CONFIG_FILE, "rb") as f:
                 data = tomllib.load(f)
-            merged = _DEFAULT_CONFIG.copy()
+            merged = _deep_copy(_DEFAULT_CONFIG)
             merged.update(data)
             return merged
         return _deep_copy(_DEFAULT_CONFIG)
 
     def save(self):
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(CONFIG_FILE, "wb") as f:
-            tomli_w.dump(self._data, f)
+        CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=CONFIG_DIR, delete=False) as file:
+                temporary = Path(file.name)
+                tomli_w.dump(self._data, file)
+            temporary.replace(CONFIG_FILE)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
-    def get_api_key(self, provider: str) -> str:
+    def _environment_key(self, provider: str) -> str:
         env_map = {
             "5sim": "FASTRECVSMS_5SIM_API_KEY",
             "sms-activate": "FASTRECVSMS_SMS_ACTIVATE_API_KEY",
         }
         env_key = env_map.get(provider, f"FASTRECVSMS_{provider.upper().replace('-', '_')}_API_KEY")
-        env_val = os.environ.get(env_key)
-        if env_val:
-            return env_val
+        return os.environ.get(env_key, "")
+
+    def get_api_key(self, provider: str) -> str:
+        return self._environment_key(provider) or self._stored_key(provider)
+
+    def _stored_key(self, provider: str) -> str:
         return self._data.get("providers", {}).get(provider, {}).get("api_key", "")
+
+    def key_status(self, provider: str) -> str:
+        stored = bool(self._stored_key(provider))
+        if self._environment_key(provider):
+            return "Environment + saved" if stored else "Environment"
+        return "Saved locally" if stored else "Not configured"
+
+    def remove_saved_key(self, provider: str) -> bool:
+        if not self._stored_key(provider):
+            return False
+        self.set_api_key(provider, "")
+        return True
 
     def set_api_key(self, provider: str, key: str):
         if "providers" not in self._data:

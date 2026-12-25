@@ -167,25 +167,18 @@ def render_config_panel(cfg) -> Panel:
     grid.add_column(style="dim", width=18)
     grid.add_column()
 
-    grid.add_row("Default Provider", cfg.default_provider)
-    grid.add_row("Default Country", cfg.default_country)
+    grid.add_row("Default Provider", Text(cfg.default_provider))
+    grid.add_row("Default Country", Text(cfg.default_country))
     grid.add_row("Poll Interval", f"{cfg.poll_interval}s")
     grid.add_row("Max Wait Time", f"{cfg.max_wait_time}s")
 
-    providers_data = cfg.data.get("providers", {})
-    grid.add_row("", "")
-    grid.add_row("[bold]Providers[/bold]", "")
+    from fastrecvsms.providers import PROVIDERS
 
-    for pname, pconfig in providers_data.items():
-        key = pconfig.get("api_key", "")
-        if key:
-            masked = key[:6] + "*" * max(0, len(key) - 10) + key[-4:] if len(key) > 10 else "***"
-            grid.add_row(f"  {pname}", f"[green]{masked}[/green]")
-        else:
-            grid.add_row(f"  {pname}", "[dim]not configured[/dim]")
-
-    from fastrecvsms.config import CONFIG_FILE
     grid.add_row("", "")
-    grid.add_row("Config File", f"[dim]{CONFIG_FILE}[/dim]")
+    grid.add_row("[bold]Provider[/bold]", "[bold]Key source[/bold]")
+    for name in PROVIDERS:
+        status = cfg.key_status(name)
+        style = "green" if status != "Not configured" else "dim"
+        grid.add_row(Text(name), Text(status, style=style))
 
     return Panel(grid, title="Configuration", border_style="cyan", padding=(1, 3))

@@ -136,6 +136,12 @@ Override config values with environment variables:
 
 Environment variables take precedence over the config file.
 
+For shared terminals, `fastrecvsms config show` displays the key source without
+key fragments or your home directory. Use `fastrecvsms config remove-key 5sim`
+to remove the saved copy after confirmation. This leaves environment variables
+and the provider account unchanged. The next save replaces the configuration
+atomically with an owner-only file on Unix. The file remains plaintext.
+
 ## Supported Providers
 
 | Provider | Website | Notes |

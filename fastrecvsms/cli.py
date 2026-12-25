@@ -6,7 +6,7 @@ from rich.console import Console
 from rich.live import Live
 
 from fastrecvsms import __version__
-from fastrecvsms.config import Config
+from fastrecvsms.config import Config, tomllib
 from fastrecvsms.display import (
     render_balance_panel,
     render_config_panel,
@@ -242,11 +242,51 @@ def config_set_default(
     show_success(f"Default provider set to {provider}")
 
 
+def _read_local_config() -> Config:
+    try:
+        cfg = Config()
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError):
+        show_error("Cannot read the local configuration. Check TOML syntax and permissions.")
+        raise typer.Exit(1) from None
+    providers = cfg.data.get("providers", {})
+    if (
+        not isinstance(providers, dict)
+        or any(not isinstance(value, dict) for value in providers.values())
+        or not isinstance(cfg.data.get("display", {}), dict)
+        or not isinstance(cfg.default_provider, str)
+        or not isinstance(cfg.default_country, str)
+    ):
+        show_error("Invalid configuration structure. Check provider and display settings.")
+        raise typer.Exit(1)
+    return cfg
+
+
+@config_app.command("remove-key")
+def config_remove_key(
+    provider: str = typer.Argument(help="Provider name."),
+):
+    """Remove a saved key locally. Environment variables and provider accounts stay intact."""
+    if provider not in PROVIDERS:
+        show_error("Unknown provider. Use config show to list supported providers.")
+        raise typer.Exit(1)
+    cfg = _read_local_config()
+    if not typer.confirm(f"Remove the saved key for {provider}?", default=False):
+        console.print("No changes made.")
+        return
+    try:
+        removed = cfg.remove_saved_key(provider)
+    except OSError:
+        show_error("Cannot update the configuration. Check file permissions.")
+        raise typer.Exit(1) from None
+    console.print("Saved key removed." if removed else "No saved key to remove.")
+    if cfg.get_api_key(provider):
+        console.print("An environment variable is still providing a key.")
+
+
 @config_app.command("show")
 def config_show():
-    """Display current configuration."""
-    cfg = Config()
-    console.print(render_config_panel(cfg))
+    """Show key sources without exposing key fragments or the local path."""
+    console.print(render_config_panel(_read_local_config()))
 
 
 @config_app.command("path")
